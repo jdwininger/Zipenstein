@@ -3,6 +3,9 @@ import AppKit
 
 struct ContentView: View {
     @EnvironmentObject var model: ArchiveModel
+    @State private var editingIndex: Int? = nil
+    @State private var editText: String = ""
+    @State private var selectedIndex: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -18,11 +21,15 @@ struct ContentView: View {
             }
             .padding(.vertical, 8)
 
-            TableHeaderView()
+            HSplitView {
+                // Left pane: list
+                VStack(alignment: .leading, spacing: 6) {
+                    TableHeaderView()
 
-            List(model.entries.indices, id: \ .self) { idx in
+                    List(model.entries.indices, id: \ .self) { idx in
                 let entry = model.entries[idx]
                 HStack(spacing: 12) {
+                    // enable selection
                     // thumbnail if available
                     if let url = entry.localURL, ["jpg","jpeg","png","gif","bmp","webp"].contains(entry.type.lowercased()),
                        let img = NSImage(contentsOf: url) {
@@ -39,13 +46,30 @@ struct ContentView: View {
                             .cornerRadius(6)
                     }
 
-                    Text(entry.name)
-                        .frame(minWidth: 200, alignment: .leading)
+                    if editingIndex == idx {
+                        TextField("Name", text: $editText, onCommit: {
+                            model.updateEntryName(at: idx, to: editText)
+                            editingIndex = nil
+                        })
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 200)
+                    } else {
+                        Text(entry.name)
+                            .frame(minWidth: 200, alignment: .leading)
+                            .onTapGesture(count: 2) {
+                                // start inline edit
+                                editingIndex = idx
+                                editText = entry.name
+                            }
+                    }
                     Spacer()
                     Text(entry.sizeText)
                         .frame(width: 120, alignment: .trailing)
                     Text(entry.type)
                         .frame(width: 80, alignment: .leading)
+                }
+                .onTapGesture {
+                    selectedIndex = idx
                 }
                 .padding(.vertical, 6)
                 .contentShape(Rectangle())
@@ -55,8 +79,50 @@ struct ContentView: View {
                 }
                 .listRowBackground(idx % 2 == 0 ? Color(.windowBackgroundColor).opacity(0.02) : Color(.windowBackgroundColor).opacity(0.0))
             }
-            .listStyle(PlainListStyle())
-            .padding(.bottom, 8)
+                    .listStyle(PlainListStyle())
+                    .padding(.bottom, 8)
+                }
+                .frame(minWidth: 420)
+
+                // Right pane: preview area
+                VStack(alignment: .leading) {
+                    if let sel = selectedIndex, model.entries.indices.contains(sel) {
+                        let e = model.entries[sel]
+                        Group {
+                            if let url = e.localURL, ["jpg","jpeg","png","gif","bmp","webp"].contains(e.type.lowercased()), let img = NSImage(contentsOf: url) {
+                                Image(nsImage: img)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(maxWidth: 420, maxHeight: 600)
+                                    .cornerRadius(8)
+                            } else {
+                                Rectangle()
+                                    .fill(Color(NSColor.controlBackgroundColor))
+                                    .frame(width: 320, height: 420)
+                                    .cornerRadius(8)
+                                    .overlay(Text("No preview"))
+                            }
+                        }
+                        .padding(6)
+
+                        HStack {
+                            Text(e.name).font(.headline)
+                            Spacer()
+                            Button("Rename") { editingIndex = sel; editText = e.name }
+                            Button("Delete") { model.deleteEntry(at: sel) }
+                        }
+                        Text(e.sizeText).font(.caption).foregroundColor(.secondary)
+                        Text("Type: \(e.type)").font(.caption).foregroundColor(.secondary)
+                    } else {
+                        VStack(alignment: .center) {
+                            Spacer()
+                            Text("Select a file to preview").foregroundColor(.secondary)
+                            Spacer()
+                        }
+                    }
+                }
+                .frame(minWidth: 320)
+            }
 
             Spacer()
         }
