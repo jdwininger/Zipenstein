@@ -1,0 +1,21 @@
+{
+  "name": "zipenstein",
+  "version": "0.1.0",
+  "description": "Zipenstein — a simple Electron-based CBZ/CBR editor (open, list, rename, delete, save back)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/test_zip_flow.js",
+    "package": "electron-packager . Zipenstein --platform=darwin,linux,win32 --arch=x64 --out=dist"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^25.0.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.9",
+    "node-unrar-js": "^0.9.0"
+  }
+}
