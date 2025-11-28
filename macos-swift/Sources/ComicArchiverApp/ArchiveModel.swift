@@ -3,7 +3,10 @@ import SwiftUI
 
 final class ArchiveModel: ObservableObject {
     @Published var entries: [ArchiveEntry] = []
+    @Published var isSaving: Bool = false
     var currentArchiveURL: URL?
+    // Location where the archive was extracted for UI previews and modification
+    var extractionTempURL: URL?
 
     func openArchive() {
         let panel = NSOpenPanel()
@@ -33,7 +36,16 @@ final class ArchiveModel: ObservableObject {
         let newName = askForString(title: "Rename", prompt: "New name:", defaultValue: old)
         if let n = newName, !n.isEmpty {
             entries[index].name = n
+            // ensure origName remains consistent if not set
+            if entries[index].origName == nil { entries[index].origName = n }
         }
+    }
+
+    @MainActor
+    func updateEntryName(at index: Int, to newName: String) {
+        guard entries.indices.contains(index) else { return }
+        entries[index].name = newName
+        if entries[index].origName == nil { entries[index].origName = newName }
     }
 
     @MainActor
@@ -48,31 +60,70 @@ final class ArchiveModel: ObservableObject {
     func loadArchive(_ url: URL) async {
         self.currentArchiveURL = url
         do {
-            let list = try await Archiver.listArchive(url)
+            // Extract to a temp directory so we can preview files and know sizes
+            let tmp = try await Archiver.extractToTemp(url)
+            self.extractionTempURL = tmp
+
+            var entriesBuilt: [ArchiveEntry] = []
+            let fm = FileManager.default
+            let enumerator = fm.enumerator(at: tmp, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [], errorHandler: nil)
+            while let f = enumerator?.nextObject() as? URL {
+                let resource = try f.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                if resource.isDirectory == true { continue }
+                let rel = f.path.replacingOccurrences(of: tmp.path + "/", with: "")
+                let size = resource.fileSize ?? 0
+                let t = (f.path as NSString).pathExtension
+                entriesBuilt.append(ArchiveEntry(name: rel, size: size, type: t, deleted: false, origName: rel, localURL: f))
+            }
+
             DispatchQueue.main.async {
-                self.entries = list.map { ArchiveEntry(name: $0.name, size: $0.size, type: $0.type) }
+                // sort entries by name (common for comic pages)
+                self.entries = entriesBuilt.sorted { $0.name.lowercased() < $1.name.lowercased() }
             }
         } catch {
-            print("Error listing archive:", error)
+            print("Error extracting/listing archive:", error)
         }
     }
 
     func saveArchive(to outURL: URL) async {
         guard let loaded = currentArchiveURL else { return }
+        await MainActor.run { self.isSaving = true }
         let mods = entries.map { e in
             ArchiveModification(origName: e.origName ?? e.name, newName: e.name, deleted: e.deleted)
         }
         let ext = loaded.pathExtension.lowercased()
         do {
+            // perform save and catch errors to show clearer alerts
             if ext == "zip" || ext == "cbz" {
                 try await Archiver.createZipFromArchive(archiveURL: loaded, outURL: outURL, modifications: mods)
             } else {
-                try await Archiver.createRarFromArchive(archiveURL: loaded, outURL: outURL, modifications: mods)
+                do {
+                    try await Archiver.createRarFromArchive(archiveURL: loaded, outURL: outURL, modifications: mods)
+                } catch {
+                    // rar creation often fails when 'rar' isn't installed — show a helpful message
+                    throw NSError(domain: "Zipenstein", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create RAR archive. Ensure the 'rar' CLI is installed and available on PATH. Original error: \(error.localizedDescription)"])
+                }
             }
         } catch {
             await MainActor.run {
-                NSAlert(error: error).runModal()
+                let alert = NSAlert(error: error)
+                alert.messageText = "Save failed"
+                alert.runModal()
             }
+            await MainActor.run { self.isSaving = false }
+            return
+        }
+
+        // success
+        await MainActor.run {
+            let a = NSAlert()
+            a.messageText = "Saved"
+            a.informativeText = "Archive saved to \(outURL.path)"
+            a.addButton(withTitle: "OK")
+            a.runModal()
+            // notify UI to clear selection / update state
+            NotificationCenter.default.post(name: .zipensteinDidSave, object: outURL)
+            self.isSaving = false
         }
     }
 
@@ -108,6 +159,7 @@ struct ArchiveEntry: Identifiable, Codable {
     var type: String = ""
     var deleted: Bool = false
     var origName: String? = nil
+    var localURL: URL? = nil
 
     var sizeText: String {
         if size == 0 { return "" }
