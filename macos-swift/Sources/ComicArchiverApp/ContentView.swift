@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @EnvironmentObject var model: ArchiveModel
@@ -22,8 +23,24 @@ struct ContentView: View {
             List(model.entries.indices, id: \ .self) { idx in
                 let entry = model.entries[idx]
                 HStack(spacing: 12) {
+                    // thumbnail if available
+                    if let url = entry.localURL, ["jpg","jpeg","png","gif","bmp","webp"].contains(entry.type.lowercased()),
+                       let img = NSImage(contentsOf: url) {
+                        Image(nsImage: img)
+                            .resizable()
+                            .aspectRatio(3/4, contentMode: .fill)
+                            .frame(width: 72, height: 96)
+                            .clipped()
+                            .cornerRadius(6)
+                    } else {
+                        Rectangle()
+                            .fill(Color(NSColor.windowBackgroundColor))
+                            .frame(width: 72, height: 96)
+                            .cornerRadius(6)
+                    }
+
                     Text(entry.name)
-                        .frame(minWidth: 300, alignment: .leading)
+                        .frame(minWidth: 200, alignment: .leading)
                     Spacer()
                     Text(entry.sizeText)
                         .frame(width: 120, alignment: .trailing)

@@ -4,6 +4,8 @@ import SwiftUI
 final class ArchiveModel: ObservableObject {
     @Published var entries: [ArchiveEntry] = []
     var currentArchiveURL: URL?
+    // Location where the archive was extracted for UI previews and modification
+    var extractionTempURL: URL?
 
     func openArchive() {
         let panel = NSOpenPanel()
@@ -48,12 +50,28 @@ final class ArchiveModel: ObservableObject {
     func loadArchive(_ url: URL) async {
         self.currentArchiveURL = url
         do {
-            let list = try await Archiver.listArchive(url)
+            // Extract to a temp directory so we can preview files and know sizes
+            let tmp = try await Archiver.extractToTemp(url)
+            self.extractionTempURL = tmp
+
+            var entriesBuilt: [ArchiveEntry] = []
+            let fm = FileManager.default
+            let enumerator = fm.enumerator(at: tmp, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey], options: [], errorHandler: nil)
+            while let f = enumerator?.nextObject() as? URL {
+                let resource = try f.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                if resource.isDirectory == true { continue }
+                let rel = f.path.replacingOccurrences(of: tmp.path + "/", with: "")
+                let size = resource.fileSize ?? 0
+                let t = (f.path as NSString).pathExtension
+                entriesBuilt.append(ArchiveEntry(name: rel, size: size, type: t, deleted: false, origName: rel, localURL: f))
+            }
+
             DispatchQueue.main.async {
-                self.entries = list.map { ArchiveEntry(name: $0.name, size: $0.size, type: $0.type) }
+                // sort entries by name (common for comic pages)
+                self.entries = entriesBuilt.sorted { $0.name.lowercased() < $1.name.lowercased() }
             }
         } catch {
-            print("Error listing archive:", error)
+            print("Error extracting/listing archive:", error)
         }
     }
 
@@ -108,6 +126,7 @@ struct ArchiveEntry: Identifiable, Codable {
     var type: String = ""
     var deleted: Bool = false
     var origName: String? = nil
+    var localURL: URL? = nil
 
     var sizeText: String {
         if size == 0 { return "" }
