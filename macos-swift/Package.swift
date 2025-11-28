@@ -17,5 +17,10 @@ let package = Package(
             dependencies: ["ZIPFoundation"],
             path: "Sources/ComicArchiverApp"
         )
+        , .testTarget(
+            name: "ZipensteinTests",
+            dependencies: ["ComicArchiverApp", "ZIPFoundation"],
+            path: "Tests/ZipensteinTests"
+        )
     ]
 )
