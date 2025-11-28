@@ -82,15 +82,33 @@ final class ArchiveModel: ObservableObject {
         }
         let ext = loaded.pathExtension.lowercased()
         do {
+            // perform save and catch errors to show clearer alerts
             if ext == "zip" || ext == "cbz" {
                 try await Archiver.createZipFromArchive(archiveURL: loaded, outURL: outURL, modifications: mods)
             } else {
-                try await Archiver.createRarFromArchive(archiveURL: loaded, outURL: outURL, modifications: mods)
+                do {
+                    try await Archiver.createRarFromArchive(archiveURL: loaded, outURL: outURL, modifications: mods)
+                } catch {
+                    // rar creation often fails when 'rar' isn't installed — show a helpful message
+                    throw NSError(domain: "Zipenstein", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create RAR archive. Ensure the 'rar' CLI is installed and available on PATH. Original error: \(error.localizedDescription)"])
+                }
             }
         } catch {
             await MainActor.run {
-                NSAlert(error: error).runModal()
+                let alert = NSAlert(error: error)
+                alert.messageText = "Save failed"
+                alert.runModal()
             }
+            return
+        }
+
+        // success
+        await MainActor.run {
+            let a = NSAlert()
+            a.messageText = "Saved"
+            a.informativeText = "Archive saved to \(outURL.path)"
+            a.addButton(withTitle: "OK")
+            a.runModal()
         }
     }
 
