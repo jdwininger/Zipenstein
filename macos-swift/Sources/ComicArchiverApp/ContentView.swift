@@ -122,11 +122,20 @@ struct ContentView: View {
                     }
                 }
                 .frame(minWidth: 320)
+                .onReceive(NotificationCenter.default.publisher(for: .zipensteinDidSave)) { _ in
+                    // clear selection and editing when saved
+                    selectedIndex = nil
+                    editingIndex = nil
+                }
             }
 
             Spacer()
         }
         .padding(12)
+        .onExitCommand {
+            // cancel inline edit with Escape key
+            editingIndex = nil
+        }
         .overlay(
             Group {
                 if model.isSaving {

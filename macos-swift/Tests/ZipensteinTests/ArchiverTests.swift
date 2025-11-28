@@ -36,4 +36,39 @@ final class ArchiverTests: XCTestCase {
         XCTAssertEqual(list2.count, 1)
         XCTAssertTrue(list2[0].name.contains("page001a.jpg"))
     }
+
+    func testCreateRarIfAvailable() async throws {
+        // skip the test if 'rar' CLI isn't available
+        let which = Process()
+        which.launchPath = "/usr/bin/which"
+        which.arguments = ["rar"]
+        let outPipe = Pipe()
+        which.standardOutput = outPipe
+        which.standardError = Pipe()
+        which.launch()
+        which.waitUntilExit()
+        if which.terminationStatus != 0 {
+            try XCTSkipIf(true, "'rar' CLI not present — skipping rar creation test")
+        }
+
+        // create two files and test rar creation
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let f1 = tmp.appendingPathComponent("p1.jpg")
+        let f2 = tmp.appendingPathComponent("p2.jpg")
+        try "one".data(using: .utf8)!.write(to: f1)
+        try "two".data(using: .utf8)!.write(to: f2)
+
+        let zip = tmp.appendingPathComponent("sample.cbz")
+        if let archive = Archive(url: zip, accessMode: .create) {
+            try archive.addEntry(with: "p1.jpg", fileURL: f1)
+            try archive.addEntry(with: "p2.jpg", fileURL: f2)
+        }
+
+        let rarOut = tmp.appendingPathComponent("sample.cbr")
+        // create rar from the zip using our helper
+        try await Archiver.createRarFromArchive(archiveURL: zip, outURL: rarOut, modifications: [])
+        XCTAssertTrue(fm.fileExists(atPath: rarOut.path))
+    }
 }

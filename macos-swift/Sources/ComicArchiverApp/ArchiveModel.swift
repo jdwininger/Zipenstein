@@ -121,8 +121,10 @@ final class ArchiveModel: ObservableObject {
             a.informativeText = "Archive saved to \(outURL.path)"
             a.addButton(withTitle: "OK")
             a.runModal()
+            // notify UI to clear selection / update state
+            NotificationCenter.default.post(name: .zipensteinDidSave, object: outURL)
+            self.isSaving = false
         }
-        await MainActor.run { self.isSaving = false }
     }
 
     // simple helpers for modal prompts
