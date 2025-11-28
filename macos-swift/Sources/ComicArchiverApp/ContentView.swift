@@ -127,6 +127,24 @@ struct ContentView: View {
             Spacer()
         }
         .padding(12)
+        .overlay(
+            Group {
+                if model.isSaving {
+                    ZStack {
+                        Color.black.opacity(0.25).ignoresSafeArea()
+                        VStack(spacing: 16) {
+                            ProgressView()
+                                .scaleEffect(1.6, anchor: .center)
+                            Text("Saving archive…")
+                                .font(.headline)
+                                .foregroundColor(.white)
+                        }
+                        .padding(24)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(.windowBackgroundColor)))
+                    }
+                }
+            }
+        )
     }
 }
 

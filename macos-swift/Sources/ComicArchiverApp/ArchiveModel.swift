@@ -3,6 +3,7 @@ import SwiftUI
 
 final class ArchiveModel: ObservableObject {
     @Published var entries: [ArchiveEntry] = []
+    @Published var isSaving: Bool = false
     var currentArchiveURL: URL?
     // Location where the archive was extracted for UI previews and modification
     var extractionTempURL: URL?
@@ -35,7 +36,16 @@ final class ArchiveModel: ObservableObject {
         let newName = askForString(title: "Rename", prompt: "New name:", defaultValue: old)
         if let n = newName, !n.isEmpty {
             entries[index].name = n
+            // ensure origName remains consistent if not set
+            if entries[index].origName == nil { entries[index].origName = n }
         }
+    }
+
+    @MainActor
+    func updateEntryName(at index: Int, to newName: String) {
+        guard entries.indices.contains(index) else { return }
+        entries[index].name = newName
+        if entries[index].origName == nil { entries[index].origName = newName }
     }
 
     @MainActor
@@ -77,6 +87,7 @@ final class ArchiveModel: ObservableObject {
 
     func saveArchive(to outURL: URL) async {
         guard let loaded = currentArchiveURL else { return }
+        await MainActor.run { self.isSaving = true }
         let mods = entries.map { e in
             ArchiveModification(origName: e.origName ?? e.name, newName: e.name, deleted: e.deleted)
         }
@@ -99,6 +110,7 @@ final class ArchiveModel: ObservableObject {
                 alert.messageText = "Save failed"
                 alert.runModal()
             }
+            await MainActor.run { self.isSaving = false }
             return
         }
 
@@ -110,6 +122,7 @@ final class ArchiveModel: ObservableObject {
             a.addButton(withTitle: "OK")
             a.runModal()
         }
+        await MainActor.run { self.isSaving = false }
     }
 
     // simple helpers for modal prompts
